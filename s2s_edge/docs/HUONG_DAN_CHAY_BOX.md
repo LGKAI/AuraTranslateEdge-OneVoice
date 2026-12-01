@@ -19,6 +19,8 @@ python s2s_edge_pkg/tools/laptop_push.py          # copy qua cáp USB (adb) rồ
 
 Gói nằm ở `/tmp/onevoice/s2s_edge_pkg` (hoặc thư mục `--dest` bạn chọn).
 
+Khi hộp đã có bản cũ: `python s2s_edge_pkg/tools/laptop_push.py --sync`. Lệnh này so checksum ngay trên hộp, chỉ đẩy file thiếu hoặc khác (và bộ dữ liệu BTC/ADV nếu thiếu), rồi kiểm lại toàn bộ. Thêm `--dry-run` để chỉ xem danh sách.
+
 **Chỗ đặt gói:** user `system` (chủ của NPU) phải đọc được thư mục. **Không đặt trong `/root`.** Dùng `/tmp/onevoice` hoặc `/opt/onevoice`. Nếu đặt sai, `start.sh` sẽ báo và in sẵn lệnh để chuyển.
 
 ## 2. Chạy trên hộp: một lệnh
@@ -52,6 +54,9 @@ Mic trên trình duyệt chỉ chạy trên `localhost` hoặc https, nên phả
 | `bash start.sh box` | web điều khiển: chạy BTC/ADV theo lô, gắn thẻ lỗi, xuất zip, cổng 8770. Laptop: `python tools/laptop_web.py` |
 | `bash start.sh check` | chỉ cài + kiểm NPU + chạy thử (in PASS/FAIL từng đồ thị) |
 | `bash start.sh live vi ko` | hội thoại bằng mic/loa USB cắm vào hộp, ngay trong terminal |
+| `bash tools/demo_status.sh` | màn hình trạng thái (chỉ đọc): mạng, NPU, kết quả kiểm từng đồ thị, NLLB-3.3B, RAM. Chạy được khi web đang chạy |
+
+`bash start.sh box` không kiểm lại NPU nếu đã có `logs/models_ok.txt` (kiểm đạt một lần); `SKIP_CHECK=0` để ép kiểm lại. Nếu `.venv` thiếu thư viện, `start.sh` tự cài lại.
 
 Hai web không chạy cùng lúc được, vì mỗi cái nạp một bộ model riêng và RAM không đủ. Tắt cái này (Ctrl+C) rồi mới mở cái kia.
 
@@ -100,6 +105,13 @@ Hai web không chạy cùng lúc được, vì mỗi cái nạp một bộ model
 - Cài offline và khởi động trong container Ubuntu 22.04 arm64 không mạng: xem mục 7.
 
 **Chưa kiểm trên hộp thật:** chất lượng và thời gian của bản gộp trên NPU, RAM khi nạp 3.3B cùng ASR/TTS, mic thật trên web demo. Lần đầu lên hộp hãy chạy `bash start.sh check`, rồi `bash start.sh demo`.
+
+**Nên chạy thêm trên hộp** (ảnh hưởng chế độ hội thoại, chưa từng đo trên dữ liệu thật):
+```bash
+cd /tmp/onevoice/s2s_edge_pkg && . .venv/bin/activate && . tools/env.sh
+python tools/lid_eval.py --data_root /tmp/onevoice          # nhận dạng ngôn ngữ trên BTC + ADV, nguyên clip / 3 s / 1,5 s, 4 mức nhiễu; thêm --auto cho en/zh/ko
+```
+Kết quả ở `logs/lid_eval/lid_eval.md` (ma trận nhầm lẫn và danh sách từng câu nhận sai). Nếu nhận tiếng Việt kém ở câu ngắn hoặc có nhiễu, dùng "chiều cố định" trên web thay cho "hội thoại".
 
 ## 7. Cho người phát triển
 

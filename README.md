@@ -4,14 +4,15 @@ OneVoice AI Challenge 2026
 
 **AuraTranslate Edge** là thiết bị phiên dịch giọng nói hai chiều (Speech-to-Speech Edge Translation Appliance) hoạt động **100% offline, NPU-native** trên nền tảng phần cứng **Qualcomm Hexagon HTP v73** (Trọng tâm Phase 3: **HSPTEK AIBOX 8550 / SoC Qualcomm QCS8550**). 
 
-Hệ thống kết nối chuỗi xử lý đầu cuối trực tiếp: **VAD năng lượng thích ứng → ASR (Zipformer / SenseVoice) → Chuẩn hoá & Phục hồi dấu câu tiếng Việt (`punct_vi`) → MT (Dịch máy NLLB) → TTS (Tổng hợp âm thanh Piper / MeloTTS / Supertonic)**, hỗ trợ trọn vẹn 6 chiều dịch hai chiều:
+Hệ thống kết nối chuỗi xử lý đầu cuối trực tiếp: **VAD năng lượng thích ứng (`hybrid`) → ASR (Zipformer-150M / SenseVoice-Small) → Lọc nhiễu ASR & Phục hồi dấu câu (`punct_vi` / `punct_ko`) → MT (Định tuyến NLLB-600M / NLLB-3.3B theo chiều) → Chuẩn hoá chữ lai (`hybrid_textnorm`) → TTS (Piper / MeloTTS / Supertonic)**, hỗ trợ trọn vẹn 6 chiều dịch hai chiều:
 $$\text{Tiếng Việt (VI)} \longleftrightarrow \text{Tiếng Anh (EN)} \;\big|\; \text{Tiếng Hàn (KO)} \;\big|\; \text{Tiếng Trung (ZH)}$$
 
 Dự án được đồng thiết kế (hardware-software co-design) bởi đội ngũ **Gia Sư Đỉnh Cao** cho cuộc thi **OneVoice AI Challenge 2026** (do **Saigon AI Hub × Qualcomm** tổ chức), hướng tới giải quyết bài toán giao tiếp thời gian thực không độ trễ, bảo mật tuyệt đối tại các nhà máy sản xuất FDI, khu công nghiệp và môi trường thương mại song phương.
 
 > [!IMPORTANT]
 > - **Web Demo trực quan trên Localhost (`web_demo/`):** chạy `python web_demo/server.py` (Windows local models) hoặc `S2S_ENGINE=mock python web_demo/server.py` (chế độ test UI), mở `http://localhost:8000` (xem [`web_demo/README.md`](web_demo/README.md)).
-> - **Triển khai trên HSPTEK AIBOX 8550 (bản gộp ASR + MT 3.3B routing + Hybrid TTS + Web Demo):** xem [`s2s_edge/docs/HUONG_DAN_CHAY_BOX.md`](s2s_edge/docs/HUONG_DAN_CHAY_BOX.md). Trên hộp chỉ cần một lệnh: `bash s2s_edge/start.sh demo`.
+> - **Triển khai trên HSPTEK AIBOX 8550 (bản gộp ASR + MT 3.3B/600M routing + `punct_vi`/`punct_ko` + Hybrid TTS + Web Demo):** xem [`s2s_edge/docs/HUONG_DAN_CHAY_BOX.md`](s2s_edge/docs/HUONG_DAN_CHAY_BOX.md). Trên hộp chỉ cần một lệnh: `bash start.sh demo`.
+> - **Chế độ kiểm thử tự động Offline (Eval Mode – Phase 3):** hỗ trợ chạy batch CLI 100% offline qua `./setup.sh` và `./run_eval.sh "<input_dir>" "<output_dir>"` (xem [`s2s_edge/README_EVAL.md`](s2s_edge/README_EVAL.md)).
 
 ---
 
@@ -20,22 +21,22 @@ Dự án được đồng thiết kế (hardware-software co-design) bởi độ
 Toàn bộ pipeline phiên dịch của dự án được đóng gói trong engine triển khai chuyên dụng [`s2s_edge/`](s2s_edge/), đã được biên dịch, nạp và xác minh thành công trên NPU Qualcomm Hexagon v73 qua **Qualcomm AI Hub**:
 
 1. **100% Offline & NPU-Native (0.0% CPU Fallback trong các đồ thị mạng nơ-ron):**
-   - Cả **9 đồ thị mô hình (9 model graphs)** cấu thành toàn bộ chuỗi S2S đã được compile và link thành các file nhị phân tĩnh **QNN Context Binary (`.bin`)** với QAIRT 2.51.
-   - Đã kiểm chứng profile & inference thực tế trên phần cứng thật qua Qualcomm AI Hub: **0% CPU fallback** trên chip NPU Hexagon v73. Host CPU chỉ đảm nhận các tác vụ tính toán I/O nhẹ (đọc WAV, VAD năng lượng, CTC collapse, ghép chuỗi SentencePiece).
+   - Toàn bộ **13 đồ thị mô hình** (9 đồ thị lõi: ASR $\times 3$, MT-600M $\times 3$, TTS $\times 3$, cộng 4 đồ thị `NLLB-3.3B`: `encA/B`, `decA/B`, tổng `~6.97 GB`) đã được compile và link thành các file nhị phân tĩnh **QNN Context Binary (`.bin`)** với QAIRT 2.51 (`qai_appbuilder 2.51.40`).
+   - Đã kiểm chứng profile & inference thực tế trên phần cứng thật qua Qualcomm AI Hub: **0.0% CPU fallback** bên trong các đồ thị QNN trên chip NPU Hexagon v73. Host CPU chỉ đảm nhận tiền/hậu xử lý nhẹ (audio I/O, VAD năng lượng, fbank, vòng lặp giải mã MT & host embeddings, phục hồi dấu câu ONNX INT8 `vibert-capu`/`ko_punct`, chuẩn hoá chữ `hybrid_textnorm`).
 2. **Kiến trúc 2 Backend linh hoạt (`--backend npu` vs `--backend cpu`):**
    - Hỗ trợ chuyển đổi liền mạch giữa runtime tăng tốc phần cứng NPU trên thiết bị thật và runtime tham chiếu CPU (ONNX Runtime) trên laptop phát triển.
-   - Đi kèm bộ công cụ đối chứng toán học [`golden.py`](s2s_edge/tools/golden.py) kiểm định cosine similarity (đều đạt $\ge 0.999$) giữa NPU và CPU trước khi chạy thử nghiệm.
-3. **Phục hồi dấu câu & Viết hoa tiếng Việt (`punct_vi` / `vi_capu`):**
-   - Khắc phục triệt để "tử huyệt" của các hệ thống S2S ghép tầng: đầu ra ASR thường là chuỗi chữ thường không dấu câu, khiến mô hình dịch NLLB-200 (vốn học từ văn bản chuẩn) dịch sai ngữ cảnh, ngắt nhịp vụn vỡ.
-   - Module `punct_vi` khôi phục dấu chấm, dấu phẩy và chữ viết hoa từ tín hiệu văn bản, giúp tăng vọt điểm dịch: **VI→EN chrF tăng từ 53.8 lên 55.6** và **VI→KO BLEU tăng từ 23.8 lên 30.0** trên tập mẫu của BTC.
-4. **Tách Encoder và Decoder Step tuần tự tĩnh (Fast Host Decode Loop with Static KV-Cache):**
-   - Giải quyết giới hạn nghiêm trọng của đồ thị mở rộng 16 bước (unrolled 16-step DLC trước đây nặng tới 8.8 GB và bị trần 15 token).
-   - Tách thành đồ thị Encoder 64 token tĩnh (`mt_enc`: chỉ **7.5 ms** trên chip) và đồ thị một bước giải mã (`mt_dec`: **15.2 ms/bước** chế độ Greedy; `mt_decB`: **30.8 ms/bước** chế độ 4-Beam search). Giảm dung lượng context binary xuống chỉ còn 0.64 GB + 0.93 GB, hỗ trợ độ dài câu tùy biến không giới hạn.
-5. **Công thức lượng tử hoá lai W8A16 & Giữ nguyên độ phân giải Vocoder:**
-   - Trọng số INT8 giúp nén bộ nhớ, kích hoạt INT16/FP16 bảo toàn thanh điệu sắc/huyền/hỏi/ngã tiếng Việt và bốn thanh điệu tiếng Trung.
-   - Giữ nguyên độ chính xác cao cho vocoder/ODE steps (Piper VITS và Supertonic Flow-matching), triệt tiêu hoàn toàn tiếng rè kim loại hay vỡ âm của các giải pháp INT8 thuần.
-6. **VAD năng lượng thích ứng cục bộ (Adaptive Local Energy VAD):**
-   - Thuật toán VAD dựa trên mức năng lượng RMS tương đối cục bộ thay vì ngưỡng tĩnh, tự động thích ứng với micro độ nhạy thấp (RMS $5 \times 10^{-4}$) và loại bỏ tạp âm nền mà không tốn chu kỳ NPU của mô hình nơ-ron VAD riêng.
+   - Đi kèm bộ công cụ đối chứng toán học [`golden.py`](s2s_edge/tools/golden.py) kiểm định cosine similarity (đều đạt $\ge 0.999$, golden check 8/8 PASS) giữa NPU và CPU trước khi chạy thử nghiệm.
+3. **Phục hồi dấu câu & Viết hoa (`punct_vi` / `punct_ko`):**
+   - Khắc phục triệt để "tử huyệt" của các hệ thống S2S ghép tầng: đầu ra ASR thường là chuỗi chữ thường thiếu dấu câu, khiến mô hình dịch NLLB-200 dịch sai ngữ cảnh, ngắt nhịp vụn vỡ.
+   - Module `punct_vi` (`vibert-capu` INT8 ONNX) khôi phục dấu câu & viết hoa tiếng Việt (tăng chrF từ 53.8 lên 55.6 ở VI→EN và từ 25.6 lên 34.1 trên transcript ASR ở VI→KO), kết hợp `punct_ko` (`Horizon-Labs/punctuation-restoration-small` INT8 ONNX) khôi phục dấu câu tiếng Hàn.
+4. **Tách Encoder và Decoder Step tuần tự tĩnh & Định tuyến NLLB-600M / 3.3B (`MtRouter`):**
+   - Tách thành đồ thị Encoder 64 token tĩnh (`mt_enc`: chỉ **7.5 ms** trên chip) và đồ thị một bước giải mã (`mt_dec`: **15.2 ms/bước** chế độ Greedy; `mt_decB`: **30.8 ms/bước** chế độ 4-Beam search; `0.61 GB` + `0.88 GB`), hỗ trợ độ dài câu tùy biến nhờ tách câu tự động.
+   - Định tuyến thông minh theo chiều dịch (`models_qcs8550/models.json`): dùng **NLLB-600M** cho `VI↔EN` và **NLLB-3.3B** (4 đồ thị W8A16: `encA/B`, `decA/B`) cho `VI↔KO` & `VI↔ZH`, kèm cơ chế tự hạ tải `MtRouter` về `600M` nếu thiếu bộ nhớ — tuyệt đối không gọi cloud.
+5. **Công thức lượng tử hoá lai W8A16 & Chuẩn hoá TTS lai (`hybrid_textnorm`):**
+   - Trọng số INT8 giúp nén bộ nhớ, kích hoạt INT16/FP16 bảo toàn thanh điệu tiếng Việt và tiếng Trung; giữ nguyên độ phân giải cao cho vocoder (Piper VITS, MeloTTS, Supertonic Flow-matching) triệt tiêu tiếng rè kim loại.
+   - Bộ chuẩn hoá `hybrid_textnorm` xử lý số, ngày tháng, giờ giấc, đơn vị, tên riêng và kính ngữ tiếng Hàn (`ko_polite`) trước khi đưa vào TTS.
+6. **VAD năng lượng thích ứng cục bộ (`hybrid` Hysteresis VAD):**
+   - Thuật toán VAD theo mức RMS tương đối cục bộ kết hợp ngưỡng trễ (hysteresis) và gợi ý ngắt câu (`break_ms`), tự động thích ứng với micro độ nhạy thấp (RMS $5 \times 10^{-4}$) và tạp âm nền mà không tốn chu kỳ NPU.
 
 ---
 
@@ -48,13 +49,13 @@ Trong Phase 3, hệ thống tập trung triển khai và đo kiểm trực tiế
 | **SoC / Vi xử lý** | **Qualcomm QCS8550** (Snapdragon 8 Gen 2 for IoT) |
 | **Kiến trúc NPU** | **Qualcomm Hexagon HTP v73** (lên tới 48 INT8 TOPS) |
 | **Định dạng tối ưu** | ✅ **W8A16 & Native FP16** (100% NPU offload qua QAIRT 2.51) |
-| **Dung lượng RAM** | **16 GB LPDDR5x** (đáp ứng nạp an toàn bộ mô hình ~2.2 GB) |
-| **Bộ nhớ trong (Storage)** | 128 GB UFS 3.1 / 4.0 |
+| **Dung lượng RAM** | **16 GB LPDDR5x** (thực đo `~9.7 GB` RAM khi nạp đủ cả 13 đồ thị gồm NLLB-3.3B) |
+| **Bộ nhớ trong (Storage)** | 128 GB UFS 3.1 / 4.0 (gói cài offline đầy đủ `~12–13 GB`) |
 | **Hệ điều hành** | Ubuntu 22.04 LTS (Kernel 5.15 aarch64, glibc 2.35, Python 3.10) |
 | **Giao thức gọi NPU** | FastRPC (`/dev/adsprpc-smd`), `libcdsprpc.so`, user `system` |
 | **Công suất tiêu thụ (TDP)** | **SoC ~3.5 – 12 W** (Toàn hộp: ~5.8 – 8.8 W, tản nhiệt nhôm thụ động) |
-| **Giao diện âm thanh (Audio I/O)** | Micro + Loa ngoài qua cổng USB 3.0 (ALSA `snd-usb-audio`) |
-| **Kết nối vận hành** | USB Type-C (ADB shell) / Cổng mạng RJ45 Ethernet |
+| **Giao diện âm thanh (Audio I/O)** | Micro USB (thực nghiệm: ME6S Condenser) + Loa ngoài (ALSA `snd-usb-audio` / Web Demo) |
+| **Kết nối vận hành** | USB Type-C (`adb forward` / `adb shell`) / Cổng mạng RJ45 Ethernet |
 
 > [!NOTE]
 > Báo cáo khảo sát phần cứng chi tiết và kế hoạch đo kiểm on-device tại VNG Campus được lưu tại [`docs/plan_os_hardware.pdf`](docs/plan_os_hardware.pdf) và [`docs/report_aibox8550.pdf`](docs/report_aibox8550.pdf).
@@ -77,19 +78,19 @@ flowchart TD
         C -->|Anh / Trung / Hàn| D2["asr_xx_frontend + asr_xx_encoder: SenseVoice-Small (W8A16, 29s window)"]
     end
 
-    subgraph Text_Prep ["3. Chuẩn hoá & Phục hồi dấu câu"]
-        D1 --> E["punct_vi / vi_capu: Phục hồi dấu chấm, phẩy & chữ hoa"]
-        D2 --> E2["textnorm.py: Chuẩn hoá ký tự & thực thể số"]
-        E --> F["SentencePiece Tokenizer (Vocabulary 139k)"]
+    subgraph Text_Prep ["3. Lọc ASR & Phục hồi dấu câu"]
+        D1 --> E["clean_asr + punct_vi (vibert-capu INT8): Phục hồi dấu câu & viết hoa VI"]
+        D2 --> E2["clean_asr + punct_ko (mmBERT-small INT8): Phục hồi dấu câu KO & chuẩn hoá"]
+        E --> F["SentencePiece Tokenizer"]
         E2 --> F
     end
 
     subgraph MT_Stage ["4. Dịch máy đa ngữ (MT NPU)"]
-        F --> G["mt_enc: NLLB-200-600M Encoder (FP16, static 64 tokens)"]
+        F --> G["MtRouter: NLLB-600M (VI↔EN) | NLLB-3.3B (VI↔KO, VI↔ZH)"]
         G --> H{"Giải mã tuần tự (Host Loop)"}
-        H -->|Chế độ Nhanh| I1["mt_dec: Greedy Step Decoder (15.2 ms/step)"]
-        H -->|Chế độ Chuẩn| I2["mt_decB: 4-Beam Step Decoder (30.8 ms/step)"]
-        I1 --> J["Detokenizer & Chuẩn hoá số sang chữ"]
+        H -->|Chế độ Nhanh 600M| I1["mt_dec: Greedy Step Decoder (15.2 ms/step)"]
+        H -->|Chế độ Chuẩn Beam-4| I2["mt_decB / nllb33_decA+B: 4-Beam Step Decoder"]
+        I1 --> J["clean_mt + NameTransliterator + ko_polite + hybrid_textnorm"]
         I2 --> J
     end
 
@@ -121,6 +122,8 @@ Dưới đây là bảng số liệu đo kiểm thực tế từ Qualcomm AI Hub
 | **`tts_vi`** | TTS Tiếng Việt (Piper vais1000) | $\le 26$ từ / chunk | W8A16 | **520.1 ms** | VITS byte-level, âm sắc tự nhiên, không rác âm |
 | **`tts_zh`** | TTS Tiếng Trung (MeloTTS-ZH) | $\le 20$ ký tự / chunk | W8A16 | **740.6 ms** | ASR CER 6.4% trên 40 câu thử nghiệm |
 | **`tts_enko`** | TTS Tiếng Anh & Hàn (Supertonic-3) | $\le 82$ ký tự / chunk | W8A16 | **701.2 ms** | Round-trip WER: 0.0% (EN), CER: 1.5% (KO) |
+
+*Ngoài 9 đồ thị lõi trên (`3.98 GB`), bản nộp Phase 3 bổ sung thêm **4 đồ thị NLLB-3.3B W8A16** (`nllb33_encA/B`, `nllb33_decA/B`, tổng `2.99 GB`) được định tuyến cho `VI↔KO` và `VI↔ZH` (tổng 13 file QNN = `6.97 GB`; độ trễ on-device NLLB-3.3B đo thực tế `~10–23 s/lượt`).*
 
 ### Ước tính độ trễ chip toàn trình cho 1 câu nói ngắn (~25 token MT)
 
@@ -162,9 +165,11 @@ Kiểm định vòng lặp trên 8 đoạn âm thanh FLEURS mỗi chiều (Âm t
 
 ### 4.3. Đánh giá trên tập dữ liệu mẫu của Ban Tổ Chức (BTC Sample Dataset)
 
-Đo kiểm bằng [`tools/eval_btc.py`](s2s_edge/tools/eval_btc.py) trên tập dữ liệu mẫu được lưu tại [`data/phase3_sample_dataset/`](data/phase3_sample_dataset/):
-- **Cặp Vie-Eng (100 câu):** ASR tiếng Việt đạt WER thấp (4–7%), Piper TTS phát âm hoàn chỉnh 100/100 câu không gặp lỗi Out-Of-Vocabulary.
-- **Cặp Vie-Kor & Vie-Man (180 câu):** Hệ thống đọc chính xác các mẫu câu hội thoại thường ngày và thuật ngữ kỹ thuật, độ trễ phản hồi tức thời.
+Đo kiểm thực tế trên phần cứng **HSPTEK AIBOX 8550 (NPU QCS8550)** bằng [`tools/eval_btc.py`](s2s_edge/tools/eval_btc.py) cho **658 lượt (6 chiều)** trong tập [`data/phase3_sample_dataset/`](data/phase3_sample_dataset/) (build NLLB-600M ngày 12/11) và kiểm chứng định tuyến `600M/3.3B` (replay trên transcript ASR chip ngày 14/11):
+- **Cặp `VI↔EN` (`n=100` mỗi chiều):** `vi-en` đạt ASR WER **1.74–3.62%**, chrF **53.88 / 49.44** (600M on-device) / **52.00** (14/11), E2E P50 **5.09 s** (P95 **7.14 s**); `en-vi` đạt ASR WER **12.99–14.77%**, chrF **57.29 / 55.09** / **56.80**, E2E P50 **6.25 s** (P95 **12.26 s**).
+- **Cặp `VI↔KO` (`n=180` / `98`):** `vi-ko` đạt ASR WER **6.71–8.07%**, chrF **25.17–28.05** (600M) / **25.30** (3.3B), E2E P50 **4.36 s**; `ko-vi` đạt ASR CER **1.62%**, chrF **36.49** (600M) $\rightarrow$ **40.39** (3.3B), E2E P50 **3.45 s**.
+- **Cặp `VI↔ZH` (`n=90` mỗi chiều):** `vi-zh` đạt ASR WER **16.61%**, chrF **34.76** (600M) $\rightarrow$ **41.21** (3.3B), E2E P50 **4.69 s**; `zh-vi` đạt ASR CER **2.98%**, chrF **50.57** (600M) $\rightarrow$ **53.78** (3.3B), E2E P50 **4.28 s**.
+- **Vận hành thực tế (Video Demo uncut 23:22):** Ngắt hoàn toàn mạng từ phút `03:37` đến `23:22` với **0 crash**; lượt câu ngắn trên Web Demo (600M) phản hồi trong **1.8–3.5 s**.
 
 ---
 
@@ -178,21 +183,24 @@ AuraTranslateEdge-OneVoice/
 │
 ├── s2s_edge/                          # ENGINE TRIỂN KHAI EDGE CHÍNH THỨC (PHASE 3)
 │   ├── README.md                      # Chi tiết kiến trúc NPU Qualcomm Hexagon v73
+│   ├── README_EVAL.md                 # Tài liệu cấu hình & vận hành Eval Mode (Phase 3 CLI)
+│   ├── checksums.txt                  # Mã kiểm tra toàn vẹn SHA-256 cho các tệp Eval Mode
 │   ├── docs/HUONG_DAN_CHAY_BOX.md     # Hướng dẫn cài đặt và chạy demo trên AIBOX 8550
 │   ├── requirements.txt               # Dependencies tối giản phục vụ chạy on-device
 │   ├── install.sh / start.sh / run_demo.sh  # Scripts triển khai 1 lệnh trên AIBOX 8550
+│   ├── setup.sh / run_eval.sh         # Entry point cài đặt offline & chạy tự động Eval Mode
 │   ├── s2s_web.py                     # Giao diện Web Dashboard cục bộ (Torch/CPU fallback)
 │   ├── glossary.example.json          # File cấu hình thuật ngữ mẫu
 │   ├── glossary_enterprise.json       # Bảng thuật ngữ chuyên ngành công nghiệp & FDI
 │   ├── models.dev*.json               # Cấu hình đường dẫn model ONNX tham chiếu CPU (kèm ASR buckets)
 │   ├── models_qcs8550/                # Cấu hình NPU AIBOX 8550 (NLLB-3.3B route + 600M + Fast)
-│   ├── assets/                        # Dữ liệu tĩnh runtime (Tokenizers, Vocab, CMVN, Styles)
+│   ├── assets/                        # Dữ liệu tĩnh runtime (Tokenizers, Vocab, CMVN, Styles, vi_capu, ko_punct)
 │   ├── docs/                          # Tài liệu kỹ thuật & báo cáo tích hợp Phase 3
 │   ├── eval/                          # Bộ dữ liệu chia tập & rubric đánh giá MT
 │   ├── models_relinked/               # Danh sách liên kết model QNN cho AIBOX 8550
-│   ├── s2s_edge/                      # Module mã nguồn thực thi chính (ASR, VAD, MT 3.3B/600M, Hybrid TTS, WebUI)
-│   ├── tests/                         # Bộ kiểm thử đơn vị (ASR clean, MT clean/long/text)
-│   └── tools/                         # Bộ công cụ vận hành thiết bị, benchmark & kiểm thử
+│   ├── s2s_edge/                      # Module thực thi chính (ASR, VAD, punct_vi/ko, MT 3.3B/600M, Hybrid TTS, eval_mode)
+│   ├── tests/                         # Bộ kiểm thử đơn vị (eval_mode, punct_ko, ASR/MT clean & regression)
+│   └── tools/                         # Bộ công cụ vận hành thiết bị, benchmark, demo_status & make_eval_manifest
 │
 ├── web_demo/                          # WEB DEMO STREAMING PIPELINE (LOCALHOST / AIBOX)
 │   ├── server.py                      # HTTP/NDJSON streaming server (/api/translate, /api/text, /api/health)
@@ -277,22 +285,22 @@ python tools/eval_btc.py \
 Các bước thực hiện khi kết nối laptop với hộp AIBOX 8550 qua cáp USB Type-C:
 
 ```bash
-# 1. Kết nối vào thiết bị qua ADB shell (hoặc SSH qua 192.168.1.100)
+# 1. Kết nối vào thiết bị qua ADB shell (đặt gói ngoài /root để user 'system' mở được NPU)
 adb shell
-cd /home/user/s2s_edge
+cd /tmp/onevoice/s2s_edge_pkg
 
-# 2. Khảo sát nhanh môi trường hệ điều hành, SoC, FastRPC và NPU
-bash tools/recon.sh
+# 2. Cài đặt môi trường offline (.venv từ wheelhouse_cp310/) và kiểm định NPU Session 0
+bash start.sh check
 
-# 3. Chạy quy trình kiểm định Session 0 tự động
-# (Tự động kiểm tra import QNN, kiểm chứng golden parity cho cả 9 đồ thị, chạy smoke test)
-bash tools/session0.sh
+# 3. Ngắt mạng và khởi chạy Web Demo trực tiếp trên AIBOX 8550 (cổng 8000)
+bash start.sh demo
 
-# 4. Kiểm tra độ lệch chuẩn của các đồ thị NPU so với bản CPU
-python tools/golden.py check --models models_qcs8550/models.json --backend npu
+# 4. Kiểm tra trạng thái mạng, NPU, kết quả đồ thị và RAM (chỉ đọc)
+bash tools/demo_status.sh
 
-# 5. Chạy toàn bộ bài test dữ liệu BTC trên NPU và đóng gói log nộp bài
-bash tools/run_btc.sh /home/user/data/phase3_sample_dataset 0 models_qcs8550/models.json
+# 5. Chạy chế độ kiểm thử tự động Offline (Eval Mode – Phase 3)
+./setup.sh
+./run_eval.sh "$PWD/input" "$PWD/output"
 ```
 
 ---
@@ -316,8 +324,10 @@ Dự án được thực hiện bởi nhóm sinh viên **Gia Sư Đỉnh Cao** t
 - Toàn bộ mã nguồn do nhóm phát triển trong kho lưu trữ này được phát hành theo giấy phép **MIT License**.
 - Các mô hình thành phần và thư viện phụ thuộc tuân thủ giấy phép gốc:
   - **Zipformer-150M-CR-CTC**: Apache 2.0 / CC-BY-NC-ND-4.0 (Nghiên cứu học thuật).
-  - **SenseVoice-Small**: Apache 2.0 (Alibaba FunASR).
-  - **NLLB-200**: CC-BY-NC-4.0 (Meta AI).
+  - **SenseVoice-Small**: MIT / Apache 2.0 (Alibaba FunASR).
+  - **NLLB-200 (600M & 3.3B)**: CC-BY-NC-4.0 (Meta AI).
+  - **ViBERT-CaPu (`punct_vi`)**: MIT License (`dragonSwing/vibert-capu`).
+  - **Korean Punctuation (`punct_ko`)**: Apache 2.0 (`Horizon-Labs/punctuation-restoration-small`).
   - **Piper TTS**: MIT License.
   - **Supertonic-3**: Code MIT / Weights OpenRAIL-M.
   - **MeloTTS**: MIT License.

@@ -182,10 +182,10 @@ AuraTranslateEdge-OneVoice/
 ├── README.md                          # Tài liệu kỹ thuật tổng quan (file hiện tại)
 │
 ├── s2s_edge/                          # ENGINE TRIỂN KHAI EDGE CHÍNH THỨC (PHASE 3)
+│   ├── .gitattributes / .gitignore    # Quy tắc chuẩn dòng LF (.sh/.py/.md/.txt/.csv) & ignore weights
 │   ├── README.md                      # Chi tiết kiến trúc NPU Qualcomm Hexagon v73
 │   ├── README_EVAL.md                 # Tài liệu cấu hình & vận hành Eval Mode (Phase 3 CLI)
 │   ├── checksums.txt                  # Mã kiểm tra toàn vẹn SHA-256 cho các tệp Eval Mode
-│   ├── docs/HUONG_DAN_CHAY_BOX.md     # Hướng dẫn cài đặt và chạy demo trên AIBOX 8550
 │   ├── requirements.txt               # Dependencies tối giản phục vụ chạy on-device
 │   ├── install.sh / start.sh / run_demo.sh  # Scripts triển khai 1 lệnh trên AIBOX 8550
 │   ├── setup.sh / run_eval.sh         # Entry point cài đặt offline & chạy tự động Eval Mode
@@ -193,28 +193,31 @@ AuraTranslateEdge-OneVoice/
 │   ├── glossary.example.json          # File cấu hình thuật ngữ mẫu
 │   ├── glossary_enterprise.json       # Bảng thuật ngữ chuyên ngành công nghiệp & FDI
 │   ├── models.dev*.json               # Cấu hình đường dẫn model ONNX tham chiếu CPU (kèm ASR buckets)
-│   ├── models_qcs8550/                # Cấu hình NPU AIBOX 8550 (NLLB-3.3B route + 600M + Fast)
+│   ├── test_hybrid_format.py / tests_identifiers.py / tests_numbers.py  # Script test chuẩn hoá TTS
 │   ├── assets/                        # Dữ liệu tĩnh runtime (Tokenizers, Vocab, CMVN, Styles, vi_capu, ko_punct)
-│   ├── docs/                          # Tài liệu kỹ thuật & báo cáo tích hợp Phase 3
-│   ├── eval/                          # Bộ dữ liệu chia tập & rubric đánh giá MT
-│   ├── models_relinked/               # Danh sách liên kết model QNN cho AIBOX 8550
+│   ├── docs/                          # Hướng dẫn chạy box (HUONG_DAN_CHAY_BOX.md), chip_results.md & tổng hợp kỹ thuật
+│   ├── eval/                          # Bộ chia tập & rubric đánh giá MT (`btc_split.json`, `mt_rubric.json`)
+│   ├── eval_selftest_manifest/        # Manifest chuẩn hoá (`manifest.csv`, 920 dòng) cho Eval Mode tự kiểm thử
+│   ├── models_qcs8550/                # Cấu hình NPU AIBOX 8550 (NLLB-3.3B route + 600M + Fast + profile)
+│   ├── models_relinked/               # Thông tin liên kết model QNN trên AI Hub (`link_jobs.json`)
 │   ├── s2s_edge/                      # Module thực thi chính (ASR, VAD, punct_vi/ko, MT 3.3B/600M, Hybrid TTS, eval_mode)
 │   ├── tests/                         # Bộ kiểm thử đơn vị (eval_mode, punct_ko, ASR/MT clean & regression)
 │   └── tools/                         # Bộ công cụ vận hành thiết bị, benchmark, demo_status & make_eval_manifest
 │
 ├── web_demo/                          # WEB DEMO STREAMING PIPELINE (LOCALHOST / AIBOX)
+│   ├── README.md                      # Hướng dẫn chạy Web Demo (real engine / mock UI)
 │   ├── server.py                      # HTTP/NDJSON streaming server (/api/translate, /api/text, /api/health)
 │   ├── engine.py                      # Adapter S2SEngine (AIBOX/ONNX), LocalTorchEngine (Windows), MockEngine
 │   ├── test_engine.py                 # Kiểm thử Web Demo độc lập không cần tải weight
-│   └── static/                        # Giao diện web hiện đại (mic, upload WAV, sửa text ASR dịch lại)
+│   └── static/                        # Giao diện web hiện đại (`index.html`, `app.js`, `app.css`, `favicon.svg`)
 │
 ├── tools/                             # Bộ công cụ đo kiểm Plan-01, export ONNX, S2S web launcher & audit
 ├── tests/                             # Bộ test tích hợp toàn hệ thống (VAD/ORT profiles, Hybrid TTS, Entities)
-├── models/                            # Manifest & cấu hình mô hình CPU tham chiếu (`models.cpu.json`)
-├── data/                              # Dữ liệu đo kiểm & tập mẫu (`phase3_sample_dataset`, `asr`, `mt`, `noise`)
-├── docs/                              # Tài liệu kỹ thuật & hồ sơ đề án (Phase 1–3)
+├── models/                            # Manifest & cấu hình mô hình CPU tham chiếu (`manifest.json`, `models.cpu.json`)
+├── data/                              # Dữ liệu đo kiểm & tập mẫu (`phase3_sample_dataset`, `asr`, `asr_mixed`, `clean`, `mt`, `noise`)
+├── docs/                              # Hồ sơ đề án Phase 1–3, biểu mẫu Round 3 (`28_Gia_Su_Dinh_Cao_Round3_Form.xlsx`), sơ đồ & báo cáo PDF
 ├── src/                               # Mã nguồn nghiên cứu & lượng tử hoá theo từng bước (`step1_asr` .. `step5_pipeline`)
-├── third_party/                       # Mã nguồn & trọng số bên thứ ba (`gtcrn`, `zipformer`)
+├── third_party/                       # Mã nguồn bên thứ ba (`gtcrn`, `zipformer`)
 └── outputs/                           # Log kết quả, báo cáo đo đạc và kết quả kiểm thử
 ```
 

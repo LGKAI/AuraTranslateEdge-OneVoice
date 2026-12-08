@@ -1,6 +1,6 @@
 # AuraTranslate Edge - OneVoice AI Challenge 2026
 
-**AuraTranslate Edge** là thiết bị phiên dịch giọng nói hai chiều (Speech-to-Speech Edge Translation Appliance) hoạt động **100% offline, NPU-native** trên nền tảng phần cứng **Qualcomm Hexagon HTP v73** (Trọng tâm Phase 3: **HSPTEK AIBOX 8550 / SoC Qualcomm QCS8550**). 
+AuraTranslate Edge là thiết bị phiên dịch giọng nói hai chiều (Speech-to-Speech Edge Translation Appliance) hoạt động **100% offline, NPU-native** trên nền tảng phần cứng **Qualcomm Hexagon HTP v73** (Trọng tâm Phase 3: **HSPTEK AIBOX 8550 / SoC Qualcomm QCS8550**). 
 
 Hệ thống kết nối chuỗi xử lý đầu cuối trực tiếp: **VAD năng lượng thích ứng (`hybrid`) → ASR (Zipformer-150M / SenseVoice-Small) → Lọc nhiễu ASR & Phục hồi dấu câu (`punct_vi` / `punct_ko`) → MT (Định tuyến NLLB-600M / NLLB-3.3B theo chiều) → Chuẩn hoá chữ lai (`hybrid_textnorm`) → TTS (Piper / MeloTTS / Supertonic)**, hỗ trợ trọn vẹn 6 chiều dịch hai chiều:
 $$\text{Tiếng Việt (VI)} \longleftrightarrow \text{Tiếng Anh (EN)} \;\big|\; \text{Tiếng Hàn (KO)} \;\big|\; \text{Tiếng Trung (ZH)}$$
